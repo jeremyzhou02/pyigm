@@ -145,7 +145,7 @@ def monte_HIcomp(zmnx, fN_model, NHI_mnx=(12., 22.), bfix=None, dz=0.001, cosmo=
     return HI_comps
 
 
-def generate_tau(iwave, HIlines, HI_comps, kludge=True):
+def generate_tau(iwave, HIlines, HI_comps, kludge=True, subwave=None):
     """Generate optical depth array given lines and components
 
     Parameters:
@@ -163,12 +163,24 @@ def generate_tau(iwave, HIlines, HI_comps, kludge=True):
     tau : ndarray
       Optical depth at subgrid wavelengths.  Will need to rebin back
     """
-    # Rebin to subgrid
+    # Rebin to subgrid [edit: Subwave argument support]
+    if subwave is None:
+        
+        # Original PyIGM implementation
+        wmin = np.min(iwave.to('AA').value)
+        wmax = np.max(iwave.to('AA').value)
 
-    wmin = np.min(iwave.to('AA').value)
-    wmax = np.max(iwave.to('AA').value)
-    nsub = int(np.round( (np.log10(wmax)- np.log10(wmin)) / 1.449E-6)) + 1
-    wave = 10.**(np.log10(wmin) + np.arange(nsub)*1.449E-6) * u.AA
+        nsub = int(np.round(
+            (np.log10(wmax) - np.log10(wmin)) / 1.449E-6
+        )) + 1
+
+        wave = 10.**(
+            np.log10(wmin) + np.arange(nsub)*1.449E-6
+        ) * u.AA
+
+    else:
+        # Custom oversampled wavelength grid
+        wave = subwave.to(u.AA)
 
     # Voigt for Lyman series
     tau_Lyman = lav.voigt_from_abslines(wave,HIlines,fwhm=0.,ret='tau')
@@ -256,7 +268,7 @@ def mock_HIlines(HI_comps, wvmnx, tau0_min=5e-3):
 
 
 def mk_mock(wave, zem, fN_model, out_spec=None, add_conti=True,
-            out_tbl=None, s2n=15., fwhm=3., bfix=None, NHI_mnx=(12., 22.), seed=None):
+            out_tbl=None, s2n=15., fwhm=3., bfix=None, NHI_mnx=(12., 22.), seed=None, subwave=None):
     """ Generate a mock
     Parameters
     ----------
@@ -298,22 +310,30 @@ def mk_mock(wave, zem, fN_model, out_spec=None, add_conti=True,
     HIlines = mock_HIlines(HI_comps, (wvmin,wvmax))
 
     # Optical depth
-    sub_wave, tot_tau = generate_tau(wave, HIlines, HI_comps)
+    sub_wave, tot_tau = generate_tau(wave, HIlines, HI_comps, subwave)
     dwv_sub = np.median(sub_wave-np.roll(sub_wave,1))
 
     # Normalized mock spectrum (sub-grid of wavelengths)
     sub_flux = np.exp(-1.*tot_tau)
     sub_mock = XSpectrum1D.from_tuple( (sub_wave,sub_flux) )
 
-    # Smooth
-    smooth_mock = sub_mock.gauss_smooth(fwhm=fwhm*(dwv/dwv_sub).value)
+    # Smooth [edit: Supports now fwhm = 0]
+    if fwhm > 0:
+        smooth_mock = sub_mock.gauss_smooth(
+        fwhm=fwhm*(dwv/dwv_sub).value
+        )
+    else:
+        smooth_mock = sub_mock
 
     # Rebin
     mock = smooth_mock.rebin(wave)
 
-    # Add noise
-    mock.sig = np.ones(len(mock.flux))/s2n
-    noisy_mock = mock.add_noise(rstate=rstate)
+    # Add noise [edit: supports now S/N = 0]
+    if s2n > 0:
+        mock.sig = np.ones(len(mock.flux)) / s2n
+        noisy_mock = mock.add_noise(rstate=rstate)
+    else:
+        noisy_mock = mock
 
     # Continuum
     if add_conti:
@@ -323,9 +343,18 @@ def mk_mock(wave, zem, fN_model, out_spec=None, add_conti=True,
         cflux = np.ones_like(noisy_mock.flux)
         wfc3_idx = -1
 
-    # Full
-    full_mock = XSpectrum1D.from_tuple((wave,noisy_mock.flux*cflux,
-                                 cflux*np.ones(len(noisy_mock.flux))/s2n))
+    # Full [edit: supports now S/N=0]
+    if s2n > 0:
+        full_mock = XSpectrum1D.from_tuple((
+            wave,
+            noisy_mock.flux * cflux,
+            cflux * np.ones(len(noisy_mock.flux)) / s2n
+        ))
+    else:
+        full_mock = XSpectrum1D.from_tuple((
+            wave,
+            noisy_mock.flux * cflux
+        ))
 
     # Write spectrum (as desired)
     full_mock.meta.update(dict(zQSO=zem, S2N=s2n, seed=seed,
