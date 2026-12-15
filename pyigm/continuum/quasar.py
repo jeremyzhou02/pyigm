@@ -6,7 +6,7 @@ import numpy as np
 import os
 import pdb
 
-from pkg_resources import resource_filename
+from pathlib import Path # Depreciation fix
 
 from scipy.interpolate import interp1d
 
@@ -22,7 +22,7 @@ from pyigm.fN import tau_eff as pyift
 from pyigm.fN.fnmodel import FNModel
 
 
-pyigm_path = resource_filename('pyigm', './')
+pyigm_path = str(Path(__file__).resolve().parents[1]) # Depreciation fix
 
 
 def get_telfer_spec(zqso=0., igm=False, fN_gamma=None,
@@ -214,7 +214,8 @@ def full_nu_spectrum(alpha_euv=1.7):
     return lognu, fnu_qso
 
 def wfc3_continuum(wfc3_indx=None, zqso=0., wave=None,
-                   smooth=3., NHI_max=17.5, rstate=None):
+                   smooth=3., NHI_max=17.5, rstate=None,
+                   get_orig=False): # Depreciation fix
     """Use the WFC3 data + models from O'Meara+13 to generate a continuum
 
     Parameters
@@ -231,6 +232,8 @@ def wfc3_continuum(wfc3_indx=None, zqso=0., wave=None,
       Maximum NHI for the sightline
     rstate : RandomState, optional
       Useful for generating random mocks that you can re-generate
+    get_orig : bool, optional
+      Return the unsmoothed spectrum before rebinning. Default False.
 
     Returns
     -------
@@ -265,8 +268,12 @@ def wfc3_continuum(wfc3_indx=None, zqso=0., wave=None,
 
     # Generate spectrum
     wfc_spec = XSpectrum1D.from_tuple((
-        wfc_models[idx]['WREST'].data.flatten()*(1+zqso),
-        wfc_models[idx]['FLUX'].data.flatten()))
+        wfc_models[idx]['WREST'].data.flatten() * (1 + zqso) * u.AA,
+        wfc_models[idx]['FLUX'].data.flatten())) # Explicit unit definition fix.
+    # Return the original continuum before smoothing or rebinning.
+    if get_orig:
+        return wfc_spec, idx
+
     # Smooth
     wfc_smooth = wfc_spec.gauss_smooth(fwhm=smooth)
 

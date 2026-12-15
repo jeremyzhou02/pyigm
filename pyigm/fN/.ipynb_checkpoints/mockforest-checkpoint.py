@@ -2,7 +2,7 @@
 """
 import pdb
 import yaml
-import imp
+from importlib.util import find_spec # FIXED IMP depreciation
 
 import numpy as np
 from scipy import interpolate
@@ -23,7 +23,7 @@ from pyigm.fN.fnmodel import FNModel
 from pyigm import utils as pyigmu
 from pyigm.continuum import quasar as pycq
 
-pyigm_path = imp.find_module('pyigm')[1]
+pyigm_path = find_spec('pyigm').submodule_search_locations[0] # FIXED
 
 
 def dopp_val(x,bsig=24*u.km/u.s,bmnx=(15.,80)*u.km/u.s):
@@ -107,7 +107,7 @@ def monte_HIcomp(zmnx, fN_model, NHI_mnx=(12., 22.), bfix=None, dz=0.001, cosmo=
     # Cosmology
     if cosmo is None:
         print('Using a Flat LCDM cosmology: h=0.7, Om=0.3')
-        cosmo = cosmology.core.FlatLambdaCDM(70., 0.3)
+        cosmo = cosmology.FlatLambdaCDM(H0=70., Om0=0.3)
 
     # dXdz
     dXdz = pyigmu.cosm_xz(zeval, cosmo=cosmo, flg_return=1)
@@ -223,7 +223,7 @@ def mock_HIlines(HI_comps, wvmnx, tau0_min=5e-3):
     """
     # Linelist
     HIlines = lll.LineList('HI')
-    wrest = HIlines._data['wrest']
+    wrest = u.Quantity(HIlines._data['wrest']).to_value(u.AA) # Depreciation fix
 
     # All wvobs
     grid_zp1 = np.outer(HI_comps['z']+1, np.ones(len(wrest)))
@@ -233,7 +233,7 @@ def mock_HIlines(HI_comps, wvmnx, tau0_min=5e-3):
     # All tau0
     # Grids
     grid_NHI = np.outer(10.**HI_comps['lgNHI'], np.ones(len(wrest)))
-    grid_b = np.outer(HI_comps['bval'].to('cm/s'), np.ones(len(wrest)))
+    grid_b = np.outer(HI_comps['bval'].to_value(u.cm / u.s),np.ones(len(wrest))) # Depreciation fix
     grid_f = np.outer(np.ones(len(HI_comps)), HIlines._data['f'])
     # tau0 (Spitzer 1979)
     grid_tau0 = 1.497e-2 * grid_wr * 1e-8 * grid_f * grid_NHI / grid_b
@@ -310,7 +310,7 @@ def mk_mock(wave, zem, fN_model, out_spec=None, add_conti=True,
     HIlines = mock_HIlines(HI_comps, (wvmin,wvmax))
 
     # Optical depth
-    sub_wave, tot_tau = generate_tau(wave, HIlines, HI_comps, subwave)
+    sub_wave, tot_tau = generate_tau(wave, HIlines, HI_comps, subwave=subwave) # Fix extra subwave argument
     dwv_sub = np.median(sub_wave-np.roll(sub_wave,1))
 
     # Normalized mock spectrum (sub-grid of wavelengths)

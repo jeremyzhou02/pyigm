@@ -3,21 +3,22 @@
 from __future__ import print_function, absolute_import, division, unicode_literals
 
 import numpy as np
-import os, imp
+import os
+from importlib.util import find_spec ## Fix IMP depreciation
 from scipy import interpolate as scii
 import warnings
 import pdb
 
 from astropy.io import fits
-from astropy.utils.misc import isiterable
+from numpy import iterable as isiterable # Depreciation fix
 from astropy import units as u
 from astropy import constants as const
 from astropy import cosmology
 
 from pyigm import utils as pyigmu
 
-# Path for pyigm
-pyigm_path = imp.find_module('pyigm')[1]
+# Path for pyigm [FIXED]
+pyigm_path = find_spec('pyigm').submodule_search_locations[0]
 
 
 class FNModel(object):
