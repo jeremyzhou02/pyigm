@@ -54,3 +54,6 @@ distribute-*.tar.gz
 # Dummy files
 tmp.*
 bin/
+
+.ipynb_checkpoints/
+/Microsoft Windows*
